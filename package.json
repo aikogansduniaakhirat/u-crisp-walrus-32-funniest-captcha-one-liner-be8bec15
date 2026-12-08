@@ -1,0 +1,11 @@
+{
+  "name": "u-crisp-walrus-32-funniest-captcha-one-liner-be8bec15",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "A program that writes one line to /output/entry.txt: the funniest thing a CAPTCHA could say to a human proving they are not a robot.",
+  "license": "MIT",
+  "scripts": {
+    "entry": "MAKEFUN_OUTPUT_DIR=out node main.ts"
+  }
+}
