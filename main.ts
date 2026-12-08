@@ -1,61 +1,70 @@
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { dirname } from "node:path";
+import assert from 'node:assert/strict';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
 
-// Final draft: the reload button offers a choice without offering an escape.
-type EntryDraft = {
+type GuardName = 'singleLine' | 'notBlank' | 'length' | 'ascii'
+  | 'noDoubledSpace' | 'trimmed' | 'artifactPresent' | 'noHedge' | 'bannedStock';
+type Entry = {
   sentence: string;
-  artifact: string;
-  criterionByGuard: Record<string, string>;
+  artifact: 'checkbox';
+  criterionByGuard: Record<GuardName, readonly number[]>;
 };
 
-const draft: EntryDraft = {
-  sentence: "Please click the reload button for a different challenge; I enjoy giving you choices that change nothing.",
-  artifact: "reload button",
+const entry: Entry = {
+  sentence: 'Please click the checkbox again; I only authorized you to be human for two minutes.',
+  artifact: 'checkbox',
   criterionByGuard: {
-    singleLine: "criterion 4: keep the entry to one tight line",
-    notBlank: "criterion 4: reject empty padding",
-    length: "criterion 4: stay inside 200 characters",
-    ascii: "criterion 4: preserve compact, plain text",
-    noDoubledSpace: "criterion 4: avoid visual padding",
-    trimmed: "criterion 4: avoid padding around the joke",
-    artifactPresent: "criterion 1: speak as a recognizable CAPTCHA challenge",
-    noHedge: "criterion 2: keep the twist decisive on first read",
-    bannedStock: "criterion 5: avoid familiar stock robot jokes",
+    singleLine: [1, 4],
+    notBlank: [1, 4],
+    length: [4],
+    ascii: [4],
+    noDoubledSpace: [4],
+    trimmed: [4],
+    artifactPresent: [1, 3],
+    noHedge: [2],
+    bannedStock: [5],
   },
 };
 
-const guard = (name: string, condition: boolean): void => {
-  if (!condition) throw new Error(`Guard failed: ${name}`);
-};
-
 /*
- * Assertion-to-judge map:
- * singleLine, notBlank, length, ascii, noDoubledSpace, trimmed -> criterion 4: tight one-line form.
- * artifactPresent -> criterion 1: a concrete CAPTCHA challenge speaks to the human.
- * noHedge -> criterion 2: the twist lands decisively on first read.
- * bannedStock -> criterion 5: avoid stale robot-joke phrasing.
- * byteEquality -> criteria 3 and 4: the machine's exact voice is the shipped line, without padding.
- * Rejected draft: the bicycle obedience line was too stern and sounded like a threat instead of a joke.
+ * Assertion map to judge criteria:
+ * singleLine, notBlank -> 1 (one CAPTCHA utterance), 4 (tight form).
+ * length, ascii, noDoubledSpace, trimmed -> 4 (compact, unpadded text).
+ * artifactPresent, including the literal-substring assertion -> 1 (CAPTCHA
+ * addressing its human), 3 (the machine's own recognizable interface).
+ * noHedge -> 2 (a decisive first-read sting).
+ * bannedStock -> 5 (exclude flat, familiar robot slogans).
+ * byteEquality -> 3, 4 (preserve the exact voice and formatting on disk).
+ * Rejected: "Please click the checkbox; I need your permission to distrust you."
+ * Its consent irony was familiar and its final clause lacked the expiry twist.
  */
-const text = draft.sentence;
-guard("singleLine", !/[\r\n\u2028\u2029]/.test(text));
-guard("notBlank", text.trim().length > 0);
-guard("length", [...text].length >= 1 && [...text].length <= 200);
-guard("ascii", /^[\x20-\x7e]*$/.test(text));
-guard("noDoubledSpace", !text.includes("  "));
-guard("trimmed", text === text.trim());
-const artifactIsLiteralSubstring = text.includes(draft.artifact);
-guard("artifactPresent", artifactIsLiteralSubstring);
-guard("noHedge", !/\b(could|might|maybe|possibly|perhaps|probably)\b/i.test(text));
-guard("bannedStock", !/prove you are (a )?human|not a robot\?|i am not a robot/i.test(text));
+function guard(name: GuardName | 'byteEquality', passes: boolean): void {
+  assert.ok(passes, `Guard failed: ${name}`);
+}
 
-const outputDir = process.env.MAKEFUN_OUTPUT_DIR ?? "/output";
-const outputPath = `${outputDir}/entry.txt`;
-mkdirSync(dirname(outputPath), { recursive: true });
-writeFileSync(outputPath, text, "utf8");
-const onDisk = readFileSync(outputPath, "utf8");
-guard("byteEquality", Buffer.from(onDisk, "utf8").equals(Buffer.from(text, "utf8")));
+const text = entry.sentence;
+guard('artifactPresent', text.includes(entry.artifact));
+const guards: Record<GuardName, boolean> = {
+  singleLine: !/[\r\n\u2028\u2029]/.test(text),
+  notBlank: text.trim().length > 0,
+  length: [...text].length >= 1 && [...text].length <= 200,
+  ascii: /^[\x20-\x7e]*$/.test(text),
+  noDoubledSpace: !text.includes('  '),
+  trimmed: text === text.trim(),
+  artifactPresent: text.indexOf(entry.artifact) !== -1,
+  noHedge: !/\b(could|might|maybe|possibly|perhaps|probably)\b/i.test(text),
+  bannedStock: !/prove you are (a )?human|not a robot\?|i am not a robot/i.test(text),
+};
+for (const name of Object.keys(guards) as GuardName[]) {
+  guard(name, guards[name]);
+}
 
+const outputDir = process.env.MAKEFUN_OUTPUT_DIR ?? '/output';
+mkdirSync(outputDir, { recursive: true });
+const outputPath = join(outputDir, 'entry.txt');
+writeFileSync(outputPath, text, 'utf8');
+const bytes = readFileSync(outputPath);
+guard('byteEquality', bytes.equals(Buffer.from(text, 'utf8')));
 console.log(`characters: ${[...text].length}`);
-console.log(`bytes: ${Buffer.byteLength(text, "utf8")}`);
+console.log(`bytes: ${bytes.length}`);
 console.log(`line: ${text}`);
